@@ -1,0 +1,60 @@
+{
+  "name": "dsh-reply-prediction",
+  "version": "0.1.0",
+  "description": "Inline reply prediction with Tab completion for DeepSeek Harness",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/reply-prediction.test.mjs"
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.1"
+  },
+  "author": "zsbooody",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zsbooody/dsh-reply-prediction.git"
+  },
+  "homepage": "https://github.com/zsbooody/dsh-reply-prediction#readme",
+  "bugs": {
+    "url": "https://github.com/zsbooody/dsh-reply-prediction/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "deepseek-harness-plugin",
+    "reply-prediction",
+    "composer"
+  ],
+  "meta": {
+    "title": "回复预测",
+    "description": "在助手回复结束后于输入框内生成灰色回复建议，按 Tab 填入可编辑草稿。"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  }
+}

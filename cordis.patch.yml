@@ -1,0 +1,7 @@
+- insert:
+    - id: reply-prediction
+      name: 'dsh-reply-prediction'
+      config:
+        enabled: true
+        timeoutMs: 30000
+        maxChars: 180
