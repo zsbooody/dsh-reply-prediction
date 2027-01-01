@@ -176,3 +176,63 @@ test('live and restored logs use the session model without tools and skip incomp
   events.push({ type: 'turn/start' })
   assert.deepEqual(await run('live'), { text: '' })
 })
+
+test('handler validates request input, disabled flag, and output sanitization/limits', async () => {
+  const makeHandler = (opts, streamFn) => {
+    let handler
+    const events = [
+      { type: 'request/header', data: { header: { config: { model: 'm', provider: 'p' } } } },
+      { type: 'user/message', data: { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '继续吗？' }] } },
+      { type: 'assistant/message', data: { turn: 1, message: { role: 'assistant', content: [{ type: 'text', text: '可以继续。' }] } } },
+      { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+    ]
+    apply({
+      effect: fn => fn(),
+      connection: { fetch: { register: r => { handler = r.fetch } } },
+      sessions: { get: () => ({ snapshotEvents: () => events }) },
+      sessionQuery: { readSession: async () => ({ events }) },
+      llm: { prepareCall: async config => ({ config, stream: streamFn }) },
+    }, opts)
+    return (body, raw) => handler(new Request('https://example.test/', {
+      method: 'POST', body: raw ?? JSON.stringify(body),
+    }))
+  }
+
+  let called = false
+  const disabled = makeHandler({ enabled: false }, async function* () { called = true })
+  const disabledRes = await disabled({ sessionId: 's1' })
+  assert.equal(disabledRes.status, 200)
+  assert.deepEqual(await disabledRes.json(), { text: '' })
+  assert.equal(called, false)
+
+  const badInput = makeHandler({}, async function* () { called = true })
+  for (const [body, raw] of [[{}, undefined], [{ sessionId: '' }, undefined], [{ sessionId: 123 }, undefined], [null, '{bad-json']]) {
+    const res = await badInput(body, raw)
+    assert.equal(res.status, 400)
+    assert.deepEqual(await res.json(), {})
+  }
+  assert.equal(called, false)
+
+  const sanitize = makeHandler({ maxChars: 12 }, async function* () {
+    yield { type: 'text-delta', text: ' 用户：“好的，继续吧” ' }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  })
+  const okRes = await sanitize({ sessionId: 's1' })
+  assert.equal(okRes.status, 200)
+  assert.deepEqual(await okRes.json(), { text: '好的，继续吧' })
+
+  for (const [text, finish] of [
+    ['/help', 'stop'],
+    ['```js\nx\n```', 'stop'],
+    ['这是一段超过十二个字符限制的回复预测', 'stop'],
+    ['被截断', 'length'],
+  ]) {
+    const reject = makeHandler({ maxChars: 12 }, async function* () {
+      yield { type: 'text-delta', text }
+      yield { type: 'finish', reason: { kind: finish } }
+    })
+    const res = await reject({ sessionId: 's1' })
+    assert.equal(res.status, 502)
+    assert.deepEqual(await res.json(), { error: 'model' })
+  }
+})
